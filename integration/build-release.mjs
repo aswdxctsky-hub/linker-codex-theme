@@ -4,7 +4,7 @@ import {gzip} from 'node:zlib';
 import {promisify} from 'node:util';
 import {join,dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {digest,safeVersion,REPO} from './release-store.mjs';
+import {digest,safeVersion,decodeManifest,validAssetUrl,REPO} from './release-store.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url)),version=safeVersion(process.argv[2]||'0.7.1');
 const keyFolder=join(process.env.LOCALAPPDATA,'Linker','ReleaseSigning');await mkdir(keyFolder,{recursive:true});
@@ -26,8 +26,16 @@ const output=join(root,'dist',version);await mkdir(output,{recursive:true});
 const packageName='linker-runtime-'+version+'-win-x64.json.gz',mediaName='linker-media-'+digest(media).slice(0,12)+'.json.gz';
 const base='https://github.com/'+REPO+'/releases/download/win-v'+version+'/';
 const manifest={schema:1,version,platform:'win32-x64',bootstrapProtocol:1,files,package:{url:base+packageName,sha256:digest(packed),bytes:packed.length},media:{url:base+mediaName,sha256:digest(compressedMedia),bytes:compressedMedia.length,contentSha256:digest(media),contentBytes:media.length}};
+// Reuse only identical media from a previous maintainer-signed release.
+const mediaFrom=process.argv.includes('--media-from')?safeVersion(process.argv[process.argv.indexOf('--media-from')+1]):null;
+if(mediaFrom){
+ if(mediaFrom===version)throw Error('Media source must be a previous release');
+ const prior=decodeManifest(JSON.parse(await readFile(join(root,'dist',mediaFrom,'linker-windows-release.json'),'utf8')),publicKey);
+ if(prior.version!==mediaFrom||['sha256','bytes','contentSha256','contentBytes'].some(key=>prior.media[key]!==manifest.media[key]))throw Error('Previous signed media differs from this build');
+ validAssetUrl(prior.media.url);manifest.media=prior.media;
+}
 const text=JSON.stringify(manifest),envelope={payload:text,signature:sign(null,Buffer.from(text),privateKey).toString('base64')};
 await writeFile(join(output,packageName),packed);await writeFile(join(output,mediaName),compressedMedia);await writeFile(join(output,'linker-windows-release.json'),JSON.stringify(envelope,null,2));
 await mkdir(join(output,'runtime'),{recursive:true});for(const [name,bytes] of Object.entries(fileBytes))await writeFile(join(output,'runtime',name),bytes);
 await writeFile(join(output,'runtime/release.json'),JSON.stringify(envelope));
-console.log(JSON.stringify({version,output,files:Object.keys(files).length,runtimeBytes:packed.length,mediaBytes:compressedMedia.length,publicKeyFingerprint:digest(Buffer.from(publicKey))}));
+console.log(JSON.stringify({version,output,files:Object.keys(files).length,runtimeBytes:packed.length,mediaBytes:compressedMedia.length,mediaFrom,publicKeyFingerprint:digest(Buffer.from(publicKey))}));

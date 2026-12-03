@@ -65,6 +65,8 @@ node integration/build-release.mjs 0.7.1
 
 把 `integration/dist/<version>/` 中的压缩运行时、压缩素材和 `linker-windows-release.json` 上传到 `win-v<version>` 的 GitHub Release。只有正式 Windows 标签参与自动更新；Mac 标签与预发布不参与。升级稳定入口协议或轮换公钥需单独安装，固定信任加载器和公钥不通过运行时更新替换；`boot-entry.mjs` 和 `instance-lock.mjs` 是可更新的签名启动逻辑。签名救援副本 `bootstrap-core/` 让旧运行时回退时仍使用新的单实例机制。
 
+素材未改变时，可用 `node integration/build-release.mjs 0.7.1 --media-from 0.7.0` 复用已有发行版的素材地址。构建必须验证旧清单签名，并核对压缩和原始素材的大小、散列完全一致；发布前还需核对原发行资产在线可用。此时只上传新运行时和签名清单，不重复上传素材，也不能删除仍被后续发行版引用的旧素材资产。已公开发行的清单不可改写。
+
 ## 验证脚本
 
 - `node integration/test-intro-reload.mjs`：真实页面重载后的进度、语音、视频续播，以及结束、跳过、恢复后重载。`--english` 验证英文，`--rapid` 增加连续重载；`--baseline` 仅用于对照仍保留在本机的 v0.5.1。
