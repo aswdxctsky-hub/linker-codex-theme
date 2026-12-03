@@ -8,7 +8,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {readJson} from './compatibility.mjs';
 import {verifyVersion} from './release-store.mjs';
 const value=flag=>process.argv.includes(flag)?process.argv[process.argv.indexOf(flag)+1]:null;
-const baseline=value('--baseline')||'0.6.0',target=value('--target')||'0.7.0';
+const baseline=value('--baseline')||'0.7.0',target=value('--target')||'0.7.1';
 const run=promisify(execFile),output=resolve('integration/verification','online-update-'+Date.now()),install=join(output,'install'),profile=join(output,'profile');
 await mkdir(profile,{recursive:true});
 await run(process.execPath,['integration/install-release.mjs','--test-install','--root',install,'--bundle',resolve('integration/dist',baseline)],{windowsHide:true});

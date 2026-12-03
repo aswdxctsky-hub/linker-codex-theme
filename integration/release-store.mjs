@@ -12,6 +12,9 @@ const unpack=promisify(gunzip),hex=/^[a-f0-9]{64}$/,versionPattern=/^(0|[1-9]\d{
 export const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 export function compareVersions(a,b){for(let i=0;i<3;i++){const n=Number(a.split('.')[i])-Number(b.split('.')[i]);if(n)return Math.sign(n);}return 0;}
 export function safeVersion(value){if(!versionPattern.test(value))throw Error('Invalid release version');return value;}
+export function updateCoolingDown(state,version,packageVersion,now=Date.now()){
+ return state?.rejectedVersion===version&&state.packageVersion===packageVersion&&Number.isFinite(state.retryAfter)&&state.retryAfter>now&&state.retryAfter<=now+5*60*1000;
+}
 export function decodeManifest(envelope,publicKey){
  if(typeof envelope?.payload!=='string'||envelope.payload.length>128*1024||typeof envelope.signature!=='string'||!verify(null,Buffer.from(envelope.payload),publicKey,Buffer.from(envelope.signature,'base64')))throw Error('Release signature is invalid');
  const value=JSON.parse(envelope.payload);safeVersion(value.version);

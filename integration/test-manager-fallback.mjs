@@ -10,7 +10,7 @@ import {readJson} from './compatibility.mjs';
 const root=resolve('integration/verification','manager-fallback-'+Date.now()),directory=join(root,'runtime'),profile=join(root,'profile');
 await mkdir(profile,{recursive:true});
 const publicKey=await readFile('integration/release-public.pem','utf8');
-const signed=await verifyVersion(resolve('integration/dist/0.7.0/runtime'),publicKey);
+const signed=await verifyVersion(resolve('integration/dist/0.7.1/runtime'),publicKey);
 await cp(signed.directory,directory,{recursive:true});
 // Test-only contract injection happens after verification; never used by the trust loader.
 await writeFile(join(directory,'shell-contract.json'),JSON.stringify({schema:2,capabilities:['missing-test-role']}));

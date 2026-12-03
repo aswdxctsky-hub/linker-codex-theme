@@ -29,7 +29,7 @@ export async function runBoot(context){
    else if(attempt?.version===current.manifest.version&&!attempt.ready&&pointer.previous){
     const previous=await verifyVersion(await context.versionDirectory(pointer.previous),publicKey);
     if(current.manifest.files['PackageHost.exe']&&!previous.manifest.files['PackageHost.exe'])await log('rollback-rejected','previous runtime loses official package identity');
-    else{current=previous;await atomicJson(join(stateRoot,'update-state.json'),{rejectedVersion:attempt.version,reason:'interrupted-startup'});await activate(stateRoot,current.manifest.version);await log('rollback','interrupted-startup');}
+    else{current=previous;await atomicJson(join(stateRoot,'update-state.json'),{rejectedVersion:attempt.version,packageVersion:attempt.packageVersion,retryAfter:Date.now()+5*60*1000,reason:'interrupted-startup'});await activate(stateRoot,current.manifest.version);await log('rollback','interrupted-startup');}
    }
   }
   await log('entry-selected',entryRelease);

@@ -7,7 +7,7 @@ import {readJson,atomicJson} from './compatibility.mjs';
 import {launchPackaged} from './packaged-client.mjs';
 import {windowsContext} from './windows-context.mjs';
 import {progressWindow} from './progress-window.mjs';
-import {latestRelease,installRuntime,prepareMedia,verifyVersion,activate,compareVersions,digest,safeVersion} from './release-store.mjs';
+import {latestRelease,installRuntime,prepareMedia,verifyVersion,activate,compareVersions,digest,safeVersion,updateCoolingDown} from './release-store.mjs';
 import {cachedCompatibility,ensureCompatible} from './auto-compatibility.mjs';
 
 const run=promisify(execFile);
@@ -59,13 +59,14 @@ export async function runManager({installRoot,stateRoot,testRoot,current,publicK
   if(config.enabled===false){await original('disabled');return;}
   if(!testRoot&&context.main.length&&!updateOnly){await original('already-running');return;}
   const failed=await readJson(join(stateRoot,'update-state.json'),{});let selected=current;
+  const coolingDown=version=>!args.includes('--force-probe')&&updateCoolingDown(failed,version,pkg.version);
   async function chooseUpdate(){
    const pending=await readJson(join(stateRoot,'pending.json'),null);
-   if(pending&&compareVersions(pending.version,current.manifest.version)>0&&pending.version!==failed.rejectedVersion){
+   if(pending&&compareVersions(pending.version,current.manifest.version)>0&&!coolingDown(pending.version)){
     try{selected=await verifyVersion(join(stateRoot,'versions',safeVersion(pending.version)),publicKey);return;}catch(error){await log('pending-invalid',error.message);}
    }
    const latest=await lookup;
-   if(latest&&compareVersions(latest.manifest.version,current.manifest.version)>0&&latest.manifest.version!==failed.rejectedVersion){ui.update({title:'正在同步',english:'Synchronizing',detail:'下载主题更新',progress:0});selected=await installRuntime(stateRoot,latest,publicKey,{signal:abort.signal,onProgress:updateProgress});}
+   if(latest&&compareVersions(latest.manifest.version,current.manifest.version)>0&&!coolingDown(latest.manifest.version)){ui.update({title:'正在同步',english:'Synchronizing',detail:'下载主题更新',progress:0});selected=await installRuntime(stateRoot,latest,publicKey,{signal:abort.signal,onProgress:updateProgress});}
   }
   if(!cached||updateOnly||await readJson(join(stateRoot,'pending.json'),null)){
    ui.update({title:'正在同步',english:'Synchronizing',detail:'检查可用更新',progress:null});
@@ -80,13 +81,13 @@ export async function runManager({installRoot,stateRoot,testRoot,current,publicK
    await log('compatibility-failed',error.message);
    if(/Official package changed during startup/.test(error.message))throw error;
    if(selected.manifest.version===current.manifest.version||abort.signal.aborted){await original(abort.signal.aborted?'user-request':'compatibility-failed');return;}
-   await atomicJson(join(stateRoot,'update-state.json'),{rejectedVersion:selected.manifest.version,reason:error.message});await atomicJson(join(stateRoot,'pending.json'),null);selected=current;
+   await atomicJson(join(stateRoot,'update-state.json'),{rejectedVersion:selected.manifest.version,packageVersion:pkg.version,retryAfter:Date.now()+5*60*1000,reason:error.message});await atomicJson(join(stateRoot,'pending.json'),null);selected=current;
    try{media=await mediaFor(current);compatibility=await ensureCompatible({root:stateRoot,pkg,release:current,mediaPath:media.path,ui,signal:abort.signal});}catch{await original('compatibility-failed');return;}
   }
   abort.signal.throwIfAborted();
   if(selected.manifest.version!==current.manifest.version){
    if(!await readJson(join(stateRoot,'current.json'),null))await activate(stateRoot,current.manifest.version);
-   await atomicJson(join(stateRoot,'boot-status.json'),{version:selected.manifest.version,pid:process.pid,ready:false});
+   await atomicJson(join(stateRoot,'boot-status.json'),{version:selected.manifest.version,packageVersion:pkg.version,pid:process.pid,ready:false});
    await activate(stateRoot,selected.manifest.version);await atomicJson(join(stateRoot,'pending.json'),null);
   }
   await log('compatible',pkg.version+' '+(compatibility.cached?'cached':'local-test'));
@@ -98,7 +99,7 @@ export async function runManager({installRoot,stateRoot,testRoot,current,publicK
    await atomicJson(join(stateRoot,'boot-status.json'),{version:selected.manifest.version,pid:process.pid,ready:true});await log('startup-timings',JSON.stringify(timings));
    // A known working startup never waits on the network. Later releases are staged for the next launch.
    if(selected.manifest.version===current.manifest.version&&!updateOnly)void (async()=>{
-    const latest=await lookup;if(!latest||latest.manifest.version===failed.rejectedVersion||compareVersions(latest.manifest.version,selected.manifest.version)<=0)return;
+    const latest=await lookup;if(!latest||coolingDown(latest.manifest.version)||compareVersions(latest.manifest.version,selected.manifest.version)<=0)return;
     const next=await installRuntime(stateRoot,latest,publicKey,{signal:abort.signal});await mediaFor(next);await atomicJson(join(stateRoot,'pending.json'),{version:next.manifest.version});await log('update-staged',next.manifest.version);
    })().catch(error=>log('background-update-failed',error.message));
   }});

@@ -21,7 +21,7 @@ export async function startSession({installRoot,stateRoot,testRoot,release,media
  const save=change=>settingsQueue=settingsQueue.catch(()=>{}).then(async()=>{config={...config,...await readJson(configPath,{}),...change};await atomicJson(configPath,config);});
  const content=Promise.all([readFile(join(release.directory,'runtime.js'),'utf8'),readFile(mediaPath,'utf8')]);content.catch(()=>{});
  const args=[],env={};if(testRoot){const profile=join(testRoot,'browser'),data=join(testRoot,'codex');await mkdir(profile,{recursive:true});await mkdir(data,{recursive:true});args.push('--user-data-dir='+profile,'--no-first-run');Object.assign(env,{CODEX_ELECTRON_USER_DATA_PATH:profile,CODEX_HOME:data,CODEX_SQLITE_HOME:join(data,'sqlite')});}
- let client;try{client=await launchPackaged(pkg,args,env);}catch(error){error.nativeAvailable=false;throw error;}timings.nativeStartedMs=Math.round(performance.now()-started);
+ let client;try{client=await launchPackaged(pkg,args,env,{signal,onRetry:error=>log('package-activation-retry',error.message)});}catch(error){error.nativeAvailable=false;throw error;}timings.nativeStartedMs=Math.round(performance.now()-started);
  await log('package-identity',client.identity);
  let resolveClosed,rejectClosed;const closed=new Promise((a,b)=>{resolveClosed=a;rejectClosed=b;});closed.catch(()=>{});
  client.events.on('closed',resolveClosed);client.events.on('launchError',rejectClosed);

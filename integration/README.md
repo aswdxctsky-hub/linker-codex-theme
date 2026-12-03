@@ -1,6 +1,6 @@
 # Windows 接入说明
 
-v0.7.0 修复主题与原版启动丢失 Windows 程序包身份的问题，并更新常规版本兼容机制。原有视觉、双语开场与角色动画保持一致。应用包、登录资料和聊天数据库不由主题安装器改写。实际验证版本和范围见 [更新记录](../docs/UPDATES.md)。
+v0.7.1 使用运行中的原生页面验证主题能力，不再要求界面资源打包在固定位置；增加启动握手、超时重试与更新失败冷却。两条启动分支继续保留 Windows 程序包身份。原有视觉、双语开场与角色动画保持一致。应用包、登录资料和聊天数据库不由主题安装器改写。实际验证版本和范围见 [更新记录](../docs/UPDATES.md)。
 
 ## 安装
 
@@ -32,6 +32,8 @@ $release = node integration/fetch-release.mjs | ConvertFrom-Json
 
 两条启动分支都经 Windows 的程序包环境启动官方应用，校验实际子进程身份。主题通过匿名管道及随机命名管道连接，不开放调试 TCP 端口。每次启动重新解析已注册包；如果 Store 在检查与启动之间切换版本，会重新发现并重试一次。主题不接管官方更新检查或隐藏原生更新控件。
 
+启动辅助程序先确认启动器仍然在线，再创建应用，并等待进程交接确认；过期请求不创建应用，未交接的测试或启动进程由辅助程序清理。握手确认之前的超时最多重试一次；正确身份的成功握手不再等待 PowerShell 退出。新主题验证失败按当前官方包暂缓五分钟，下次冷启动可重试；官方版本变化或 `--force-probe` 不受这次冷却限制。旧的永久拒绝记录不再阻止后续尝试。
+
 `config.json` 可设置 `autoUpdate: false` 关闭在线主题更新。历史设置 `autoCompatibility: false` 也视为关闭在线查询。断网时仍可使用已安装的兼容主题，或在本机验证新的官方版本。
 
 ## 恢复与诊断
@@ -56,7 +58,7 @@ node bootstrap.mjs --restore
 ```powershell
 python integration/build.py
 & integration/build-progress.ps1
-node integration/build-release.mjs 0.7.0
+node integration/build-release.mjs 0.7.1
 ```
 
 发布构建需要维护者本机签名密钥，保存在 `%LOCALAPPDATA%\Linker\ReleaseSigning`，不进入仓库或发行资产。已有公钥不匹配时构建停止；普通安装只需公钥。发布后的版本号及其签名内容不可复用或改写。
@@ -68,6 +70,8 @@ node integration/build-release.mjs 0.7.0
 - `node integration/test-intro-reload.mjs`：真实页面重载后的进度、语音、视频续播，以及结束、跳过、恢复后重载。`--english` 验证英文，`--rapid` 增加连续重载；`--baseline` 仅用于对照仍保留在本机的 v0.5.1。
 - `node integration/test-media-delivery.mjs`：旧文档的素材失败回调不会终止新文档开场。
 - `node integration/test-shell-capabilities.mjs`：类名和样式变化继续接受，关键语义职责消失则拒绝；核对官方更新器日志分类。
+- `node integration/test-live-compatibility.mjs`：原生样式、导入样式、页面来源、语义能力缺失及拆分资源变化后的缓存失效。
+- `node integration/test-launch-resilience.mjs --real-handoff`：成功握手不等待激活命令退出、启动前超时重试、过期请求、取消、包身份错误和更新冷却；实机验证未交接的子进程被清理。
 - `node integration/test-manager-fallback.mjs`：模拟未来关键界面能力消失，确认实际原版回退保留包身份；仅检查模式失败时返回明确结果，不意外打开应用。
 - `node integration/test-packaged-session.mjs --authenticated`：独立资料使用本机已有登录凭证验证官方更新器、全屏背景和撤回；结束后移除复制的凭证。加 `--original` 验证无调试连接的原版分支；已是最新版时加 `--manual-check`，在测试窗口的官方菜单选择“检查更新”，因后台无更新路径可以不写发现日志。有更新时加 `--expect-update` 核对原生进度控件可见。不会发送聊天。
 
@@ -76,7 +80,7 @@ node integration/build-release.mjs 0.7.0
 - `node integration/test-cold-start.mjs`：官方应用独立资料的真实启动，进程树强制结束后重复恢复、重复点击与完整撤回。上述测试不等同于重启整台电脑。
 - `node integration/test-launcher.mjs`：真实独立资料窗口中的首次兼容验证、缓存启动、语言保留与恢复持久化。
 - `node integration/test-cancel-probe.mjs`：取消本机验证后，仅结束自己的测试进程，不保存通过记录。
-- `node integration/test-online-update.mjs`：从 GitHub 真实下载、验签、启用并启动。默认从本机 v0.6.0 测试包升级到已发布的 v0.7.0；`--baseline` 和 `--target` 可指定后续验证版本。`--background` 要求基线本身兼容当前官方应用，用于验证后台暂存和下次冷启动启用。
+- `node integration/test-online-update.mjs`：从 GitHub 真实下载、验签、启用并启动。默认从本机 v0.7.0 测试包升级到已发布的 v0.7.1；`--baseline` 和 `--target` 可指定后续验证版本。`--background` 要求基线本身兼容当前官方应用，用于验证后台暂存和下次冷启动启用。
 - `node integration/test-startup.mjs`：Windows 零匹配、单进程、多进程解析。
 - `node integration/verify-version.mjs <官方可执行文件> <标签>`：完整开场、重播、跳过及恢复；标签含 `english` 时验证英文。
 - `node integration/check-shell-surfaces.mjs <本机原生CSS目录>`：背景透明、控件可读性及样式撤回。
